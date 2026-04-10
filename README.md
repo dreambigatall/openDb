@@ -100,6 +100,7 @@ The CLI auto-detects intent (chat vs analytics query vs schema inspection).
 | `/doctor`                 | Connection status                  |
 | `/config`                 | Show current config                |
 | `/sessions`               | List saved sessions                |
+| `/resume <session-id>`    | Resume a saved session             |
 | `/export [json\|md\|csv]` | Export current session             |
 | `/exit`                   | Save & exit                        |
 
