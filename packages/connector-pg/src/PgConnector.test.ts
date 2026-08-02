@@ -42,12 +42,29 @@ const mockQueryResponses: Record<string, { rows: unknown[]; rowCount: number }> 
     rows: [{ id: 1, name: 'Acme Corp', email: 'acme@example.com' }],
     rowCount: 1,
   },
+
+  foreign_keys: {
+    rows: [
+      {
+        from_table: 'orders',
+        from_column: 'customer_id',
+        to_table: 'customers',
+        to_column: 'id',
+        constraint_name: 'orders_customer_id_fkey',
+      },
+    ],
+    rowCount: 1,
+  },
 }
+
+const mockClientQuery = vi.fn()
+const mockRelease = vi.fn()
+let failUserQuery = false
 
 vi.mock('pg', () => ({
   Pool: vi.fn().mockImplementation(() => {
     const end = vi.fn().mockResolvedValue(undefined)
-    const query = vi.fn().mockImplementation((sql: string, params?: unknown[]) => {
+    const queryImplementation = (sql: string, params?: unknown[]) => {
       // ping
       if (sql === 'SELECT 1') return Promise.resolve(mockQueryResponses['SELECT 1'])
 
@@ -62,6 +79,11 @@ vi.mock('pg', () => ({
         return Promise.resolve(mockQueryResponses[key] ?? { rows: [], rowCount: 0 })
       }
 
+      // FK introspection
+      if (sql.includes('information_schema.table_constraints') && sql.includes('FOREIGN KEY')) {
+        return Promise.resolve(mockQueryResponses['foreign_keys'])
+      }
+
       // internal sample-row fetch — connector uses double-quoted table names
       // e.g.  SELECT * FROM "orders" LIMIT 1
       // user queries use unquoted names — FROM customers LIMIT 10 — so no collision
@@ -73,13 +95,23 @@ vi.mock('pg', () => ({
       }
 
       // fallback: any other SELECT (user-issued queries)
-      return Promise.resolve({
-        rows: [{ id: 1, name: 'Acme Corp', email: 'acme@example.com' }],
-        rowCount: 1,
-      })
-    })
+      if (sql.includes('erp_copilot_result') && failUserQuery) {
+        return Promise.reject(new Error('query timed out'))
+      }
 
-    return { end, query }
+      return Promise.resolve({
+        rows: [
+          { id: 1, name: 'Acme Corp', email: 'acme@example.com' },
+          { id: 2, name: 'Beta Ltd', email: 'beta@example.com' },
+        ],
+        rowCount: 2,
+      })
+    }
+    const query = vi.fn().mockImplementation(queryImplementation)
+    mockClientQuery.mockImplementation(queryImplementation)
+    const connect = vi.fn().mockResolvedValue({ query: mockClientQuery, release: mockRelease })
+
+    return { connect, end, query }
   }),
 }))
 
@@ -88,6 +120,7 @@ describe('PgConnector', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    failUserQuery = false
     connector = new PgConnector('postgresql://postgres:test@localhost:5432/erp_test')
   })
 
@@ -123,7 +156,17 @@ describe('PgConnector', () => {
     expect(idField?.nullable).toBe(false)
   })
 
-  it('includes sample values in field schema', async () => {
+  it('does not expose sample values by default', async () => {
+    const ctx = await connector.getSchemaContext()
+    const customers = ctx.collections.find((c) => c.name === 'customers')
+    const nameField = customers?.fields.find((f) => f.name === 'name')
+    expect(nameField?.sample).toBeUndefined()
+  })
+
+  it('can include sample values when explicitly enabled', async () => {
+    connector = new PgConnector('postgresql://postgres:test@localhost:5432/erp_test', {
+      includeSampleValues: true,
+    })
     const ctx = await connector.getSchemaContext()
     const customers = ctx.collections.find((c) => c.name === 'customers')
     const nameField = customers?.fields.find((f) => f.name === 'name')
@@ -135,6 +178,58 @@ describe('PgConnector', () => {
     expect(result.rows.length).toBeGreaterThan(0)
     expect(result.rowCount).toBeGreaterThan(0)
     expect(result.queryRan).toContain('SELECT')
+    expect(mockClientQuery).toHaveBeenCalledWith('BEGIN TRANSACTION READ ONLY')
+    expect(mockClientQuery).toHaveBeenCalledWith(
+      "SELECT set_config('statement_timeout', $1, true)",
+      ['10000'],
+    )
+    expect(mockClientQuery).toHaveBeenCalledWith("SELECT set_config('lock_timeout', $1, true)", [
+      '2000',
+    ])
+    expect(mockClientQuery).toHaveBeenCalledWith('COMMIT')
+  })
+
+  it('enforces the configured result row cap', async () => {
+    connector = new PgConnector('postgresql://postgres:test@localhost:5432/erp_test', {
+      maxRows: 1,
+    })
+    const result = await connector.executeQuery('SELECT id FROM customers')
+    expect(result.rows).toHaveLength(1)
+    expect(result.rowCount).toBe(1)
+    expect(mockClientQuery).toHaveBeenCalledWith(
+      'SELECT * FROM (SELECT id FROM customers) AS erp_copilot_result LIMIT 2',
+    )
+  })
+
+  it('rolls back and releases the client when execution fails', async () => {
+    failUserQuery = true
+    await expect(connector.executeQuery('SELECT id FROM customers')).rejects.toThrow(
+      'query timed out',
+    )
+    expect(mockClientQuery).toHaveBeenCalledWith('ROLLBACK')
+    expect(mockRelease).toHaveBeenCalledOnce()
+  })
+
+  it('rejects multiple statements and locking reads', async () => {
+    await expect(connector.executeQuery('SELECT 1; SELECT 2')).rejects.toThrow(
+      'Only one SQL statement is permitted.',
+    )
+    await expect(connector.executeQuery('SELECT * FROM customers FOR UPDATE')).rejects.toThrow(
+      'Only read-only SELECT queries are permitted.',
+    )
+  })
+
+  it('getForeignKeys returns foreign key relation edges', async () => {
+    const fks = await connector.getForeignKeys()
+    expect(fks).toHaveLength(1)
+    expect(fks[0]).toMatchObject({
+      from: 'orders',
+      fromField: 'customer_id',
+      to: 'customers',
+      toField: 'id',
+      kind: 'foreign_key',
+      confidence: 1,
+    })
   })
 
   it('rejects DELETE queries', async () => {

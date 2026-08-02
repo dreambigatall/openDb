@@ -2,13 +2,11 @@
   "root": true,
   "parser": "@typescript-eslint/parser",
   "plugins": ["@typescript-eslint"],
-  "extends": [
-    "eslint:recommended",
-    "plugin:@typescript-eslint/strict-type-checked"
-  ],
+  "extends": ["eslint:recommended", "plugin:@typescript-eslint/strict-type-checked"],
   "parserOptions": { "project": true },
   "rules": {
     "@typescript-eslint/no-unused-vars": ["error", { "argsIgnorePattern": "^_" }],
-    "@typescript-eslint/consistent-type-imports": "error"
+    "@typescript-eslint/consistent-type-imports": "error",
+    "@typescript-eslint/restrict-template-expressions": ["error", { "allowNumber": true }]
   }
 }

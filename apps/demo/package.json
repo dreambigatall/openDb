@@ -12,7 +12,10 @@
     "seed:mongo": "tsx src/seed/mongo.ts",
     "seed:pg": "tsx src/seed/pg.ts",
     "start": "node dist/server.js",
-    "build": "tsc"
+    "build": "npm run clean && tsc -p tsconfig.build.json",
+    "clean": "node ../../scripts/rm-dist.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run src --reporter=verbose"
   },
   "dependencies": {
     "@erp-copilot/ai-core": "*",

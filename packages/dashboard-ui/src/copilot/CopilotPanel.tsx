@@ -4,6 +4,7 @@ import { ChatInput } from './ChatInput.js'
 import { useCopilot } from './CopilotContext.js'
 import { useDashboard } from '../DashboardContext.js'
 import type { ChatMessage } from './types.js'
+import { getSavedResult } from './saveResult.js'
 
 interface CopilotPanelProps {
   providerName?: string
@@ -12,18 +13,18 @@ interface CopilotPanelProps {
 export function CopilotPanel({ providerName }: CopilotPanelProps) {
   const [open, setOpen] = useState(false)
   const { clearChat } = useCopilot()
-  const { addWidget } = useDashboard()
+  const { addResultWidget } = useDashboard()
 
-  const handlePin = async (msg: ChatMessage) => {
-    // Extract a question from the message content (first sentence)
-    const question = msg.content.split('.')[0]?.slice(0, 80) ?? msg.content.slice(0, 80)
-    await addWidget(question, 'table', question)
+  const handlePin = (msg: ChatMessage) => {
+    const saved = getSavedResult(msg)
+    if (saved) addResultWidget(saved.result, saved.type, saved.title)
   }
 
   return (
     <>
       {/* Toggle button — always visible */}
       <button
+        type="button"
         onClick={() => {
           setOpen((p) => !p)
         }}
@@ -62,25 +63,26 @@ export function CopilotPanel({ providerName }: CopilotPanelProps) {
       {/* Side panel */}
       {open && (
         <div
-          className="fixed right-0 top-0 h-full w-80 bg-white border-l
-            border-gray-200 flex flex-col z-30"
+          className="fixed right-0 top-0 h-full w-80 bg-white dark:bg-gray-950 border-l
+            border-gray-200 dark:border-gray-800 flex flex-col z-30"
           style={{ boxShadow: '-4px 0 24px rgba(0,0,0,0.06)' }}
         >
           {/* Header */}
           <div
             className="flex items-center justify-between px-4 py-3.5
-            border-b border-gray-200"
+            border-b border-gray-200 dark:border-gray-800"
           >
             <div>
-              <p className="text-sm font-medium text-gray-900">AI Copilot</p>
+              <p className="text-sm font-medium text-gray-900 dark:text-gray-100">AI Copilot</p>
               {providerName && (
                 <p className="text-xs text-gray-400 font-mono mt-0.5">{providerName}</p>
               )}
             </div>
             <button
+              type="button"
               onClick={clearChat}
-              className="text-xs text-gray-400 hover:text-gray-600
-                transition-colors px-2 py-1 rounded-lg hover:bg-gray-100"
+              className="text-xs text-gray-400 hover:text-gray-600 dark:hover:text-gray-300
+                transition-colors px-2 py-1 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-900"
             >
               Clear
             </button>
@@ -89,7 +91,7 @@ export function CopilotPanel({ providerName }: CopilotPanelProps) {
           {/* Messages */}
           <MessageList
             onPinToDashboard={(msg) => {
-              void handlePin(msg)
+              handlePin(msg)
             }}
           />
 

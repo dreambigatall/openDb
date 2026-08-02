@@ -1,4 +1,4 @@
-import {
+﻿import {
   BarChart,
   Bar,
   LineChart,
@@ -75,49 +75,51 @@ export function ChartWidget({ widget }: { widget: Widget }) {
 
   return (
     <WidgetCard widget={widget}>
-      <ResponsiveContainer width="100%" height={180}>
-        {widget.type === 'bar' ? (
-          <BarChart data={rows} margin={{ top: 4, right: 8, bottom: 4, left: 0 }}>
-            <XAxis dataKey={xKey} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
-            <YAxis tick={{ fontSize: 11 }} tickLine={false} axisLine={false} width={40} />
-            <Tooltip
-              contentStyle={{ fontSize: 12, border: '0.5px solid #e5e7eb', borderRadius: 8 }}
-            />
-            {valueKeys.map((k, i) => (
-              <Bar key={k} dataKey={k} fill={getColor(i)} radius={[3, 3, 0, 0]} />
-            ))}
-          </BarChart>
-        ) : widget.type === 'pie' ? (
-          <PieChart>
-            <Pie
-              data={rows}
-              dataKey={pieValueKey}
-              nameKey={xKey}
-              cx="50%"
-              cy="50%"
-              outerRadius={70}
-              label
-            >
-              {rows.map((_, i) => (
-                <Cell key={i} fill={getColor(i)} />
+      <div className="h-[180px] w-full min-w-0">
+        <ResponsiveContainer width="100%" height="100%">
+          {widget.type === 'bar' ? (
+            <BarChart data={rows} margin={{ top: 4, right: 8, bottom: 4, left: 0 }}>
+              <XAxis dataKey={xKey} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
+              <YAxis tick={{ fontSize: 11 }} tickLine={false} axisLine={false} width={40} />
+              <Tooltip
+                contentStyle={{ fontSize: 12, border: '0.5px solid #e5e7eb', borderRadius: 8 }}
+              />
+              {valueKeys.map((k, i) => (
+                <Bar key={k} dataKey={k} fill={getColor(i)} radius={[3, 3, 0, 0]} />
               ))}
-            </Pie>
-            <Tooltip contentStyle={{ fontSize: 12 }} />
-            <Legend wrapperStyle={{ fontSize: 11 }} />
-          </PieChart>
-        ) : (
-          <LineChart data={rows} margin={{ top: 4, right: 8, bottom: 4, left: 0 }}>
-            <XAxis dataKey={xKey} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
-            <YAxis tick={{ fontSize: 11 }} tickLine={false} axisLine={false} width={40} />
-            <Tooltip
-              contentStyle={{ fontSize: 12, border: '0.5px solid #e5e7eb', borderRadius: 8 }}
-            />
-            {valueKeys.map((k, i) => (
-              <Line key={k} dataKey={k} stroke={getColor(i)} strokeWidth={2} dot={false} />
-            ))}
-          </LineChart>
-        )}
-      </ResponsiveContainer>
+            </BarChart>
+          ) : widget.type === 'pie' ? (
+            <PieChart>
+              <Pie
+                data={rows}
+                dataKey={pieValueKey}
+                nameKey={xKey}
+                cx="50%"
+                cy="50%"
+                outerRadius={70}
+                label
+              >
+                {rows.map((_, i) => (
+                  <Cell key={i} fill={getColor(i)} />
+                ))}
+              </Pie>
+              <Tooltip contentStyle={{ fontSize: 12 }} />
+              <Legend wrapperStyle={{ fontSize: 11 }} />
+            </PieChart>
+          ) : (
+            <LineChart data={rows} margin={{ top: 4, right: 8, bottom: 4, left: 0 }}>
+              <XAxis dataKey={xKey} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
+              <YAxis tick={{ fontSize: 11 }} tickLine={false} axisLine={false} width={40} />
+              <Tooltip
+                contentStyle={{ fontSize: 12, border: '0.5px solid #e5e7eb', borderRadius: 8 }}
+              />
+              {valueKeys.map((k, i) => (
+                <Line key={k} dataKey={k} stroke={getColor(i)} strokeWidth={2} dot={false} />
+              ))}
+            </LineChart>
+          )}
+        </ResponsiveContainer>
+      </div>
     </WidgetCard>
   )
 }

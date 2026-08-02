@@ -1,4 +1,4 @@
 {
   "extends": "../tsconfig.base.json",
-  "include": ["smoke-test.ts"]
+  "include": ["smoke-test.ts", "mvp-smoke-test.ts"]
 }
