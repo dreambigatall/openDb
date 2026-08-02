@@ -3,7 +3,7 @@ import config from './config.js'
 import type { ERPCopilotConfig } from './config.js'
 import { createProvider } from '@erp-copilot/ai-core'
 import { AiCore } from '@erp-copilot/ai-core'
-import type { LLMProvider, LLMResponse } from '@erp-copilot/ai-core'
+import type { LLMProvider, LLMResponse, ResponseMode } from '@erp-copilot/ai-core'
 import type { SchemaContext } from '@erp-copilot/types'
 import type { ConnectorInterface } from '@erp-copilot/types'
 
@@ -11,6 +11,7 @@ export type ApiErrorPayload = {
   code: string
   message: string
   hint?: string
+  responseMode: Extract<ResponseMode, 'query_blocked' | 'query_failed'>
 }
 
 export function toApiError(err: unknown): ApiErrorPayload {
@@ -22,6 +23,7 @@ export function toApiError(err: unknown): ApiErrorPayload {
       code: 'INVALID_MODEL_OUTPUT',
       message,
       hint: 'Try again or simplify the question. The model returned malformed JSON.',
+      responseMode: 'query_failed',
     }
   }
 
@@ -34,6 +36,7 @@ export function toApiError(err: unknown): ApiErrorPayload {
       code: 'UNSAFE_QUERY_BLOCKED',
       message,
       hint: 'Rephrase as a read-only analytics question.',
+      responseMode: 'query_blocked',
     }
   }
 
@@ -42,6 +45,7 @@ export function toApiError(err: unknown): ApiErrorPayload {
       code: 'PROVIDER_AUTH_ERROR',
       message,
       hint: 'Check AI provider key, model, and account permissions in .env.',
+      responseMode: 'query_failed',
     }
   }
 
@@ -50,12 +54,14 @@ export function toApiError(err: unknown): ApiErrorPayload {
       code: 'PROVIDER_MODEL_ERROR',
       message,
       hint: 'Use a supported model name for your selected provider.',
+      responseMode: 'query_failed',
     }
   }
 
   return {
     code: 'INTERNAL_ERROR',
     message,
+    responseMode: 'query_failed',
   }
 }
 

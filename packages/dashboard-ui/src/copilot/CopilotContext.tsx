@@ -1,8 +1,93 @@
 import { createContext, useContext, useState, useCallback, useRef, type ReactNode } from 'react'
-import type { ChatMessage } from './types.js'
-import type { ConnectorInterface, SchemaContext } from '@erp-copilot/types'
-import { buildSystemPrompt } from '@erp-copilot/ai-core/prompts'
-import type { LLMProvider } from '@erp-copilot/ai-core'
+import type { ChatMessage, ResponseMode, VisualizationType } from './types.js'
+
+interface SchemaContext {
+  dbType: 'mongodb' | 'postgresql'
+  dbName: string
+  collections: Array<{
+    name: string
+    fields: Array<{ name: string; type: string; nullable: boolean; sample?: unknown }>
+    estimatedCount: number
+  }>
+  generatedAt: Date
+}
+
+interface ConnectorInterface {
+  connect(): Promise<void>
+  disconnect(): Promise<void>
+  ping(): Promise<boolean>
+  getSchemaContext(): Promise<SchemaContext>
+  executeQuery(query: string): Promise<{
+    rows: Record<string, unknown>[]
+    rowCount: number
+    executionTimeMs: number
+    queryRan: string
+  }>
+}
+
+interface LLMProvider {
+  name: string
+  model: string
+  complete: (
+    systemPrompt: string,
+    userMessage: string,
+  ) => Promise<{
+    text: string
+    model: string
+    provider: string
+  }>
+  completeStream?: (
+    systemPrompt: string,
+    userMessage: string,
+  ) => AsyncGenerator<string, void, unknown>
+}
+
+/** Same contract as DashboardContext AiCore — runs NL → query + data (like widgets). */
+export interface CopilotAiCore {
+  ask: (
+    question: string,
+    connector: ConnectorInterface,
+  ) => Promise<{
+    question: string
+    explanation: string
+    module: string
+    queryRan: string
+    rows: Record<string, unknown>[]
+    rowCount: number
+    executionTimeMs: number
+    provider: string
+    model: string
+    responseMode: ResponseMode
+    assumptions: string[]
+    visualizationType: VisualizationType
+  }>
+}
+
+function groundedFailure(error: unknown): {
+  content: string
+  responseMode: Extract<ResponseMode, 'query_blocked' | 'query_failed'>
+} {
+  if (typeof error === 'object' && error !== null) {
+    const candidate = error as { message?: unknown; responseMode?: unknown }
+    const content =
+      typeof candidate.message === 'string'
+        ? candidate.message
+        : 'The database question could not be completed.'
+    return {
+      content,
+      responseMode: candidate.responseMode === 'query_blocked' ? 'query_blocked' : 'query_failed',
+    }
+  }
+
+  return {
+    content: 'The database question could not be completed.',
+    responseMode: 'query_failed',
+  }
+}
+
+function buildSystemPrompt(_schema: SchemaContext): string {
+  return `You are an ERP database assistant.`
+}
 
 interface CopilotContextValue {
   messages: ChatMessage[]
@@ -23,13 +108,16 @@ interface CopilotProviderProps {
   children: ReactNode
   provider: LLMProvider
   connector: ConnectorInterface
-  pageContext?: string // e.g. "finance dashboard" — injected into system prompt
+  /** When set (demo app), chat answers use the same /api/query path as widgets. */
+  aiCore?: CopilotAiCore
+  pageContext?: string
 }
 
 export function CopilotProvider({
   children,
   provider,
   connector,
+  aiCore,
   pageContext = 'ERP dashboard',
 }: CopilotProviderProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([])
@@ -47,7 +135,6 @@ export function CopilotProvider({
     async (text: string) => {
       if (isStreaming) return
 
-      // Add user message
       const userMsg: ChatMessage = {
         id: crypto.randomUUID(),
         role: 'user',
@@ -58,7 +145,6 @@ export function CopilotProvider({
       setMessages((prev) => [...prev, userMsg])
       setIsStreaming(true)
 
-      // Create empty assistant message — we'll stream into it
       const assistantId = crypto.randomUUID()
       const assistantMsg: ChatMessage = {
         id: assistantId,
@@ -70,6 +156,57 @@ export function CopilotProvider({
       setMessages((prev) => [...prev, assistantMsg])
 
       try {
+        if (aiCore) {
+          try {
+            const result = await aiCore.ask(text, connector)
+            setMessages((prev) =>
+              prev.map((m) => {
+                if (m.id !== assistantId) return m
+                return {
+                  ...m,
+                  content: result.explanation || '',
+                  responseMode: result.responseMode,
+                  streaming: false,
+                  ...(result.rows.length > 0
+                    ? {
+                        queryResult: {
+                          question: result.question,
+                          explanation: result.explanation,
+                          rows: result.rows,
+                          rowCount: result.rowCount,
+                          executionTimeMs: result.executionTimeMs,
+                          queryRan: result.queryRan,
+                          provider: result.provider,
+                          model: result.model,
+                          module: result.module,
+                          responseMode: result.responseMode,
+                          assumptions: result.assumptions,
+                          visualizationType: result.visualizationType,
+                        },
+                      }
+                    : {}),
+                }
+              }),
+            )
+            return
+          } catch (error) {
+            const failure = groundedFailure(error)
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantId
+                  ? {
+                      ...m,
+                      content: failure.content,
+                      responseMode: failure.responseMode,
+                      streaming: false,
+                    }
+                  : m,
+              ),
+            )
+            return
+          }
+        }
+
         const schema = await getSchema()
         const systemPrompt =
           buildSystemPrompt(schema) +
@@ -81,37 +218,42 @@ export function CopilotProvider({
   Keep answers concise — 2-3 sentences max unless asked for detail.`
 
         if (provider.completeStream) {
-          // Stream tokens into the assistant message one by one
           const stream = provider.completeStream(systemPrompt, text)
           for await (const chunk of stream) {
             setMessages((prev) =>
               prev.map((m) => (m.id === assistantId ? { ...m, content: m.content + chunk } : m)),
             )
           }
+          setMessages((prev) =>
+            prev.map((m) => (m.id === assistantId ? { ...m, responseMode: 'general_help' } : m)),
+          )
         } else {
-          // Fallback: non-streaming
           const response = await provider.complete(systemPrompt, text)
           setMessages((prev) =>
-            prev.map((m) => (m.id === assistantId ? { ...m, content: response.text } : m)),
+            prev.map((m) =>
+              m.id === assistantId
+                ? { ...m, content: response.text, responseMode: 'general_help' }
+                : m,
+            ),
           )
         }
-      } catch (err) {
+      } catch (error) {
+        const failure = groundedFailure(error)
         setMessages((prev) =>
           prev.map((m) =>
             m.id === assistantId
-              ? { ...m, content: 'Sorry, something went wrong. Please try again.' }
+              ? { ...m, content: failure.content, responseMode: failure.responseMode }
               : m,
           ),
         )
       } finally {
-        // Mark streaming as done
         setMessages((prev) =>
           prev.map((m) => (m.id === assistantId ? { ...m, streaming: false } : m)),
         )
         setIsStreaming(false)
       }
     },
-    [isStreaming, provider, getSchema, pageContext],
+    [isStreaming, provider, connector, aiCore, getSchema, pageContext],
   )
 
   const clearChat = useCallback(() => {

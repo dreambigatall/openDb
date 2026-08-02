@@ -63,6 +63,12 @@ npm run dev -w @erp-copilot/demo
 npm run dev -w @erp-copilot/dashboard-ui
 ```
 
+Open `http://localhost:5173`. The first-run screen checks database and AI-provider readiness,
+shows only sanitized connection metadata, and discovers the schema before opening the Ask
+workspace. Database credentials and AI keys remain in the server-side `.env` file. If the
+database is unavailable, the API stays online so the setup screen can explain the problem and
+retry after you correct the configuration.
+
 ### Terminal CLI (opendb)
 
 The CLI is the fastest way to interact with your database. Just type a question — no commands needed.
@@ -191,6 +197,32 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) — PRs welcome.
 ## Security
 
 See [`SECURITY.md`](SECURITY.md) for how to report vulnerabilities and deployment safety notes.
+
+The demo server uses local-first safety defaults:
+
+- Binds to `127.0.0.1` unless `HOST` is explicitly changed
+- Allows only configured `CORS_ORIGINS`
+- Runs PostgreSQL analytics inside read-only transactions
+- Applies query timeouts and hard result-row caps to both connectors
+- Blocks MongoDB write stages and server-side JavaScript operators
+- Does not send schema sample values to the AI provider unless `INCLUDE_SCHEMA_SAMPLES=true`
+
+These controls are defense in depth. Always connect with a database account that has read-only
+permissions to only the schemas and fields the copilot is allowed to access.
+
+### Production operations
+
+- Set `NODE_ENV=production` and explicitly configure `HOST`, `CORS_ORIGINS`, the selected
+  database connection variables, and an AI-provider API key. Startup fails early when these are
+  missing or invalid.
+- Use `GET /health` as the process liveness probe. It remains healthy while the setup API is
+  available.
+- Use `GET /ready` as the traffic readiness probe. It returns `503` until both the database and
+  AI provider are configured and available.
+- API logs are newline-delimited JSON with request IDs and duration, without request bodies,
+  database queries, keys, or connection strings.
+- `SIGTERM` and `SIGINT` stop accepting traffic, close idle connections, disconnect the database,
+  and respect `SHUTDOWN_TIMEOUT_MS`.
 
 ## License
 

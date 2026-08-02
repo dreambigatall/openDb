@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, it, expect, vi } from 'vitest'
 import { WidgetCard } from './WidgetCard.js'
 import { DashboardContext } from '../DashboardContext.js'
@@ -16,8 +16,11 @@ const mockWidget: Widget = {
 const mockCtx = {
   widgets: [mockWidget],
   addWidget: vi.fn(),
+  addResultWidget: vi.fn(),
   removeWidget: vi.fn(),
   refreshWidget: vi.fn(),
+  updateWidget: vi.fn(),
+  clearDashboard: vi.fn(),
   connector: null,
   aiCore: null,
 }
@@ -57,7 +60,7 @@ describe('WidgetCard', () => {
         </WidgetCard>
       </Wrapper>,
     )
-    expect(screen.getByText('Thinking...')).toBeInTheDocument()
+    expect(screen.getByText('Refreshing…')).toBeInTheDocument()
   })
 
   it('shows error message when error present', () => {
@@ -69,5 +72,27 @@ describe('WidgetCard', () => {
       </Wrapper>,
     )
     expect(screen.getByText('DB connection failed')).toBeInTheDocument()
+  })
+
+  it('renames and reconfigures a saved insight', () => {
+    render(
+      <Wrapper>
+        <WidgetCard widget={mockWidget}>
+          <div>content</div>
+        </WidgetCard>
+      </Wrapper>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit insight' }))
+    fireEvent.change(screen.getByLabelText('Insight name'), { target: { value: 'Paid orders' } })
+    fireEvent.change(screen.getByLabelText('Display'), { target: { value: 'bar' } })
+    fireEvent.change(screen.getByLabelText('Auto-refresh'), { target: { value: '300' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(mockCtx.updateWidget).toHaveBeenCalledWith('w1', {
+      title: 'Paid orders',
+      type: 'bar',
+      refreshInterval: 300,
+    })
   })
 })

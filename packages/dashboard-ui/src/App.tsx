@@ -1,46 +1,124 @@
 import React from 'react'
 import { DashboardShell } from './components/DashboardShell.js'
 import { DashboardProvider } from './DashboardContext.js'
-import type { AiCore, LLMProvider, LLMResponse } from '@erp-copilot/ai-core'
-import type { ConnectorInterface, QueryResult, SchemaContext } from '@erp-copilot/types'
-import type { AiQueryResult } from '@erp-copilot/ai-core'
+import type {
+  AiCore as DashboardAiCore,
+  ConnectorInterface as DashboardConnectorInterface,
+} from './DashboardContext.js'
+import { ThemeProvider } from './components/ThemeProvider.js'
+import { getApiBaseUrl } from './apiBaseUrl.js'
+import { SetupGate } from './components/SetupGate.js'
 
-function resolveApiBaseUrl(): string {
-  const raw = import.meta.env.VITE_API_BASE_URL
-  if (typeof raw === 'string') {
-    const t = raw.trim()
-    if (t.length > 0) return t
-  }
-  return 'http://localhost:3005'
+interface LLMResponse {
+  text: string
+  model: string
+  provider: string
 }
 
-const API_BASE_URL = resolveApiBaseUrl()
+interface LLMProvider {
+  name: string
+  model: string
+  complete: (systemPrompt: string, userMessage: string) => Promise<LLMResponse>
+  completeStream: (
+    systemPrompt: string,
+    userMessage: string,
+  ) => AsyncGenerator<string, void, unknown>
+}
+
+interface QueryResult {
+  rows: Record<string, unknown>[]
+  rowCount: number
+  executionTimeMs: number
+  queryRan: string
+}
+
+interface SchemaContext {
+  dbType: 'mongodb' | 'postgresql'
+  dbName: string
+  collections: Array<{
+    name: string
+    fields: Array<{ name: string; type: string; nullable: boolean; sample?: unknown }>
+    estimatedCount: number
+  }>
+  generatedAt: string
+}
+
+interface ConnectorInterface {
+  connect: () => Promise<void>
+  disconnect: () => Promise<void>
+  ping: () => Promise<boolean>
+  getSchemaContext: () => Promise<SchemaContext>
+  executeQuery: (query: string) => Promise<QueryResult>
+}
+
+interface AiQueryResult {
+  question: string
+  explanation: string
+  module: string
+  queryRan: string
+  rows: Record<string, unknown>[]
+  rowCount: number
+  executionTimeMs: number
+  provider: string
+  model: string
+  responseMode:
+    | 'database_answer'
+    | 'general_help'
+    | 'clarification_required'
+    | 'query_blocked'
+    | 'query_failed'
+  assumptions: string[]
+  visualizationType: 'bar' | 'line' | 'pie' | 'metric' | 'table' | 'none'
+}
+
+const API_BASE_URL = getApiBaseUrl()
 
 type ApiErrorPayload = {
   code?: string
   message?: string
   hint?: string
+  responseMode?: 'query_blocked' | 'query_failed'
 }
 
-function formatApiError(status: number, bodyText: string): string {
+class ApiRequestError extends Error {
+  constructor(
+    message: string,
+    readonly responseMode: 'query_blocked' | 'query_failed',
+    readonly code?: string,
+  ) {
+    super(message)
+    this.name = 'ApiRequestError'
+  }
+}
+
+function parseApiError(status: number, bodyText: string): ApiRequestError {
   try {
     const parsed = JSON.parse(bodyText) as { error?: string | ApiErrorPayload }
-    if (!parsed.error) return `Request failed (${String(status)})`
-    if (typeof parsed.error === 'string')
-      return `Request failed (${String(status)}): ${parsed.error}`
+    if (!parsed.error)
+      return new ApiRequestError(`Request failed (${String(status)})`, 'query_failed')
+    if (typeof parsed.error === 'string') {
+      return new ApiRequestError(
+        `Request failed (${String(status)}): ${parsed.error}`,
+        'query_failed',
+      )
+    }
     const code = parsed.error.code ? `[${parsed.error.code}] ` : ''
     const message = parsed.error.message ?? 'Unknown API error'
     const hint = parsed.error.hint ? ` Hint: ${parsed.error.hint}` : ''
-    return `Request failed (${String(status)}): ${code}${message}${hint}`
+    return new ApiRequestError(
+      `Request failed (${String(status)}): ${code}${message}${hint}`,
+      parsed.error.responseMode ?? 'query_failed',
+      parsed.error.code,
+    )
   } catch {
-    return `Request failed (${String(status)}): ${bodyText}`
+    return new ApiRequestError(`Request failed (${String(status)}): ${bodyText}`, 'query_failed')
   }
 }
 
 async function parseJSON<T>(res: Response): Promise<T> {
   if (!res.ok) {
     const errText = await res.text()
-    throw new Error(formatApiError(res.status, errText))
+    throw parseApiError(res.status, errText)
   }
   return (await res.json()) as T
 }
@@ -58,7 +136,7 @@ const httpConnector: ConnectorInterface = {
   },
   getSchemaContext: async () => {
     const schema = await parseJSON<SchemaContext>(await fetch(`${API_BASE_URL}/api/schema`))
-    return { ...schema, generatedAt: new Date(schema.generatedAt) }
+    return { ...schema, generatedAt: new Date(schema.generatedAt) as unknown as string }
   },
   executeQuery: (_query: string): Promise<QueryResult> => {
     return Promise.reject(
@@ -186,12 +264,19 @@ const httpProvider: LLMProvider = {
 
 export default function App() {
   return (
-    <DashboardProvider connector={httpConnector} aiCore={httpAiCore as unknown as AiCore}>
-      <DashboardShell
-        title="ERP Copilot"
-        provider={httpProvider}
-        metricsUrl={`${API_BASE_URL}/api/metrics`}
-      />
-    </DashboardProvider>
+    <ThemeProvider>
+      <SetupGate>
+        <DashboardProvider
+          connector={httpConnector as unknown as DashboardConnectorInterface}
+          aiCore={httpAiCore as unknown as DashboardAiCore}
+        >
+          <DashboardShell
+            title="ERP Copilot"
+            provider={httpProvider as unknown as LLMProvider}
+            metricsUrl={`${API_BASE_URL}/api/metrics`}
+          />
+        </DashboardProvider>
+      </SetupGate>
+    </ThemeProvider>
   )
 }

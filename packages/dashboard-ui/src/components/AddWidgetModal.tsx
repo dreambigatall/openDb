@@ -10,6 +10,14 @@ const WIDGET_TYPES: { type: WidgetType; label: string; desc: string }[] = [
   { type: 'pie', label: 'Pie', desc: 'Part-to-whole' },
 ]
 
+const REFRESH_OPTIONS = [
+  { value: 0, label: 'No refresh' },
+  { value: 60, label: '1 min' },
+  { value: 300, label: '5 min' },
+  { value: 900, label: '15 min' },
+  { value: 3600, label: '1 hour' },
+]
+
 interface AddWidgetModalProps {
   onClose: () => void
 }
@@ -19,15 +27,20 @@ export function AddWidgetModal({ onClose }: AddWidgetModalProps) {
   const [question, setQuestion] = useState('')
   const [title, setTitle] = useState('')
   const [type, setType] = useState<WidgetType>('table')
+  const [refreshInterval, setRefreshInterval] = useState(0)
   const [loading, setLoading] = useState(false)
 
   const handleAdd = () => {
-    // `onClick` expects a void-returning handler; we wrap the async work.
     void (async () => {
       if (!question.trim()) return
       setLoading(true)
       try {
-        await addWidget(question.trim(), type, title.trim() || question.trim())
+        await addWidget(
+          question.trim(),
+          type,
+          title.trim() || question.trim(),
+          refreshInterval || undefined,
+        )
         onClose()
       } finally {
         setLoading(false)
@@ -113,6 +126,29 @@ export function AddWidgetModal({ onClose }: AddWidgetModalProps) {
               </button>
             ))}
           </div>
+        </div>
+
+        <div className="mb-5">
+          <label
+            className="block text-xs font-medium text-gray-500 uppercase
+            tracking-wide mb-1.5"
+          >
+            Auto-refresh
+          </label>
+          <select
+            value={refreshInterval}
+            onChange={(e) => {
+              setRefreshInterval(Number(e.target.value))
+            }}
+            className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm
+              text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand-500"
+          >
+            {REFRESH_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
         </div>
 
         <div className="flex gap-2 justify-end">

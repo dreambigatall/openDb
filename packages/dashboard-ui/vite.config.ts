@@ -4,16 +4,29 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const packageDir = dirname(fileURLToPath(import.meta.url))
-
-/** Browser-safe: main `@erp-copilot/ai-core` pulls Node LLM SDKs and whitescreens the app. */
-const aiCorePrompts = resolve(packageDir, '../ai-core/src/prompts.ts')
+const rootDir = dirname(resolve(packageDir, '../..'))
 
 export default defineConfig({
   root: packageDir,
   plugins: [react()],
   resolve: {
     alias: {
-      '@erp-copilot/ai-core/prompts': aiCorePrompts,
+      '@erp-copilot/ai-core': resolve(rootDir, 'packages/ai-core/src/index.ts'),
+      '@erp-copilot/ai-core/prompts': resolve(rootDir, 'packages/ai-core/src/prompts.ts'),
+      '@erp-copilot/types': resolve(rootDir, 'packages/types/src/index.ts'),
+    },
+  },
+  optimizeDeps: {
+    exclude: ['@anthropic-ai/sdk', 'openai', '@google/generative-ai'],
+  },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'schema-layout': ['elkjs/lib/elk.bundled.js'],
+          'schema-flow': ['reactflow'],
+        },
+      },
     },
   },
   test: {

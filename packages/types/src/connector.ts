@@ -18,6 +18,23 @@ export interface SchemaContext {
   generatedAt: Date
 }
 
+export interface RelationEdge {
+  from: string
+  fromField?: string
+  to: string
+  toField?: string
+  kind: 'foreign_key' | 'inferred'
+  /** 0..1 */
+  confidence: number
+  /** Primarily for inferred edges (e.g., Mongo heuristics) */
+  reason?: string
+}
+
+export interface SchemaGraph {
+  schema: SchemaContext
+  relations: RelationEdge[]
+}
+
 export interface QueryResult {
   rows: Record<string, unknown>[]
   rowCount: number

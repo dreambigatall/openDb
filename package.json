@@ -22,14 +22,16 @@
   "scripts": {
     "build": "npm run build --workspaces --if-present",
     "dev": "npm run dev --workspaces --if-present",
-    "lint": "eslint . --ext .ts,.tsx",
-    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "eslint apps packages scripts --ext .ts,.tsx",
+    "typecheck": "tsc --noEmit -p scripts/tsconfig.json && npm run typecheck --workspaces --if-present",
     "clean": "npm run clean --workspaces --if-present",
     "clean:modules": "node ./scripts/clean-node-modules.mjs",
     "prepare": "husky",
+    "smoke:mvp": "tsx scripts/mvp-smoke-test.ts",
     "test": "npm run test --workspaces --if-present"
   },
   "devDependencies": {
+    "react-dom": "18.3.1",
     "@typescript-eslint/eslint-plugin": "^7.0.0",
     "@typescript-eslint/parser": "^7.0.0",
     "eslint": "^8.57.0",
@@ -50,7 +52,11 @@
     ]
   },
   "overrides": {
-    "esbuild": "0.21.5"
+    "esbuild": "0.21.5",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "@types/react": "18.3.28",
+    "@types/react-dom": "18.3.7"
   },
   "dependencies": {
     "@inquirer/prompts": "^8.3.2",
