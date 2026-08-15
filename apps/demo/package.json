@@ -25,7 +25,7 @@
     "commander": "^12.1.0",
     "cors": "^2.8.5",
     "dotenv": "^16.4.0",
-    "express": "^4.19.0",
+    "express": "^5.2.1",
     "ink": "^5.2.1",
     "ink-text-input": "^6.0.0",
     "mongodb": "^6.5.0",
@@ -34,7 +34,7 @@
   },
   "devDependencies": {
     "@types/cors": "^2.8.0",
-    "@types/express": "^4.17.0",
+    "@types/express": "^5.0.6",
     "@types/node": "^20.0.0",
     "@types/react": "^18.3.28",
     "tsx": "^4.7.0",
