@@ -13,6 +13,7 @@ import {
   generateSessionId,
   saveSession,
   listSessions,
+  loadSession,
   exportAsJson,
   exportAsMarkdown,
   exportAsCsv,
@@ -204,6 +205,7 @@ function printHelp(): void {
     ['/doctor', 'Check connection & provider status'],
     ['/config', 'Show current configuration'],
     ['/sessions', 'List saved sessions'],
+    ['/resume <id>', 'Resume a saved session by ID'],
     ['/export [fmt]', 'Export session (json|md|csv)'],
     ['/exit', 'Save session & exit'],
   ]
@@ -241,7 +243,7 @@ function trackMsg(
 export async function runChatTui(rt: CopilotRuntime): Promise<void> {
   await Promise.resolve()
 
-  const session: Session = {
+  let session: Session = {
     id: generateSessionId(),
     createdAt: Date.now(),
     updatedAt: Date.now(),
@@ -389,8 +391,30 @@ export async function runChatTui(rt: CopilotRuntime): Promise<void> {
                 white(s.title),
             )
           }
+          line(dim('  Tip: run /resume <session-id> to continue one of these sessions.'))
           line()
         }
+        break
+      }
+
+      case 'resume':
+      case 'load': {
+        const id = args.trim()
+        if (!id) {
+          line(red('  Usage: /resume <session-id>'))
+          break
+        }
+        const loaded = await loadSession(id)
+        if (!loaded) {
+          line(red('  Session not found: ' + id))
+          break
+        }
+        await saveSession(session).catch(() => {})
+        session = loaded
+        line(green('  ✓ Resumed session ' + session.id))
+        line(dim('  Title: ' + session.title))
+        line(dim('  Messages: ' + String(session.messages.length)))
+        line()
         break
       }
 
